@@ -49,6 +49,8 @@ import {
   drawSilkBackdrop,
   isSilkPattern,
   createSilkMotes,
+  createNgayChungDoiCanopy,
+  drawNgayChungDoiStage,
   SilkMote,
 } from '../utils/weddingLedCanvas';
 
@@ -64,11 +66,11 @@ export type { SilkMote };
 
 export type LedTheme = 'galaxy' | 'champagne' | 'ruby' | 'gold' | 'emerald';
 export type LedAspectRatio = '16:9' | '21:9' | '9:16';
-export type LedFont = 'playfair' | 'cormorant' | 'dancing' | 'cinzel' | 'bevietnam' | 'serif' | 'script' | 'sans';
-export type LedMotionPattern = 'lua_song' | 'lua_dongchay' | 'lua_xeply' | 'saobang' | 'tinhtu' | 'phale' | 'hysu' | 'lua';
+export type LedFont = 'playfair' | 'cormorant' | 'dancing' | 'pinyon' | 'cinzel' | 'bevietnam' | 'serif' | 'script' | 'sans';
+export type LedMotionPattern = 'lua_song' | 'lua_dongchay' | 'lua_xeply' | 'saobang' | 'tinhtu' | 'phale' | 'hysu' | 'ngaychungdoi' | 'lua';
 export type LedFontSize = 'normal' | 'large' | 'huge';
 export type LedTextCase = 'titlecase' | 'uppercase';
-export type LedTextColor = 'gold' | 'rosegold' | 'white' | 'silver' | 'ruby' | 'custom';
+export type LedTextColor = 'gold' | 'rosegold' | 'white' | 'silver' | 'iceblue' | 'ruby' | 'custom';
 export type LedDisplayMode = 'static' | 'slideshow';
 
 export interface LedScreenSettings {
@@ -396,6 +398,7 @@ export const WeddingLedScreenPage: React.FC = () => {
   // 2. Trạng thái giao diện điều khiển
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isPlayingMusic, setIsPlayingMusic] = useState(false);
+  const [isCanvasPaused, setIsCanvasPaused] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -524,6 +527,11 @@ export const WeddingLedScreenPage: React.FC = () => {
   }, []);
 
   // 5. Quản lý âm thanh nền
+  const isCanvasPausedRef = useRef(false);
+  useEffect(() => {
+    isCanvasPausedRef.current = isCanvasPaused;
+  }, [isCanvasPaused]);
+
   const toggleMusic = () => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -548,11 +556,15 @@ export const WeddingLedScreenPage: React.FC = () => {
 
     const isTinhTu = config.motionPattern === 'tinhtu';
     const isSaoBang = config.motionPattern === 'saobang';
+    const isNgayChungDoi = config.motionPattern === 'ngaychungdoi';
 
-    // Lớp nền hàng chục ngàn vì sao Ngân Hà dựng sẵn (chỉ cho mẫu Tinh Tú)
+    // Lớp nền hàng chục ngàn vì sao Ngân Hà dựng sẵn (chỉ cho mẫu Tinh Tú & Đêm Sao Rơi Cổ Điển)
     const milkyDensity = config.starDensity === 'high' ? 1.35 : config.starDensity === 'low' ? 0.7 : 1.0;
     let milkyWayLayer: HTMLCanvasElement | null = isTinhTu
       ? createMilkyWayStarfield(width, height, config.theme, milkyDensity)
+      : null;
+    let ngayChungDoiLayer: HTMLCanvasElement | null = isNgayChungDoi
+      ? createNgayChungDoiCanopy(width, height, milkyDensity)
       : null;
 
     const handleResize = () => {
@@ -561,6 +573,9 @@ export const WeddingLedScreenPage: React.FC = () => {
       height = canvas.height = window.innerHeight;
       if (isTinhTu) {
         milkyWayLayer = createMilkyWayStarfield(width, height, config.theme, milkyDensity);
+      }
+      if (isNgayChungDoi) {
+        ngayChungDoiLayer = createNgayChungDoiCanopy(width, height, milkyDensity);
       }
     };
     window.addEventListener('resize', handleResize);
@@ -645,9 +660,41 @@ export const WeddingLedScreenPage: React.FC = () => {
     }
 
     const meteors: Meteor[] = [];
-    const maxMeteors = isTinhTu ? 2 : config.starDensity === 'high' ? (isSaoBang ? 7 : 6) : config.starDensity === 'low' ? 2 : 4;
+    const maxMeteors = isNgayChungDoi
+      ? config.starDensity === 'high'
+        ? 16
+        : config.starDensity === 'low'
+        ? 6
+        : 11
+      : isTinhTu
+      ? 2
+      : config.starDensity === 'high'
+      ? isSaoBang
+        ? 7
+        : 6
+      : config.starDensity === 'low'
+      ? 2
+      : 4;
 
     const createMeteor = (): Meteor => {
+      if (isNgayChungDoi) {
+        const startX = Math.random() * width;
+        const startY = -Math.random() * (height * 0.45) - 30;
+        const angle = Math.PI / 2 + (Math.random() * 0.14 - 0.07); // Rơi nhẹ gần thẳng đứng
+        const length = Math.random() * 48 + 32;
+        const speed = (Math.random() * 2.2 + 2.1) * speedMultiplier;
+        return {
+          x: startX,
+          y: startY,
+          length,
+          speed,
+          angle,
+          opacity: Math.random() * 0.42 + 0.35,
+          width: Math.random() * 0.9 + 0.65,
+          color: '#e8ebff',
+          active: true,
+        };
+      }
       // Xuất phát từ góc trên hoặc phía trên bên phải
       const startX = Math.random() * (width * 1.2) - width * 0.1;
       const startY = Math.random() * (height * 0.4) - 100;
@@ -797,8 +844,16 @@ export const WeddingLedScreenPage: React.FC = () => {
     const silkMotes = createSilkMotes(42, width, height);
     let frameTime = 0;
 
+    let hasRenderedOnce = false;
+
     // Vòng lặp vẽ chuyển động
     const render = () => {
+      if (isCanvasPausedRef.current && hasRenderedOnce) {
+        animationId = requestAnimationFrame(render);
+        return;
+      }
+      hasRenderedOnce = true;
+
       ctx.clearRect(0, 0, width, height);
       frameTime += 16.6 * speedMultiplier;
 
@@ -903,6 +958,17 @@ export const WeddingLedScreenPage: React.FC = () => {
           ctx.save();
           ctx.globalAlpha = Math.min(1, (0.9 + 0.1 * Math.sin(frameTime * 0.0012)) * (0.45 + brightnessMultiplier * 0.75));
           ctx.drawImage(milkyWayLayer, 0, 0, width, height);
+          ctx.restore();
+        }
+      }
+
+      // 0.4 Nếu là mẫu "Đêm Sao Rơi Cổ Điển (Tham Chiếu NgayChungDoi)":
+      if (isNgayChungDoi) {
+        drawNgayChungDoiStage(ctx, width, height, frameTime, Math.max(0.6, brightnessMultiplier));
+        if (ngayChungDoiLayer && config.showTwinklingStars !== false) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, (0.88 + 0.12 * Math.sin(frameTime * 0.001)) * (0.55 + brightnessMultiplier * 0.65));
+          ctx.drawImage(ngayChungDoiLayer, 0, 0, width, height);
           ctx.restore();
         }
       }
@@ -1046,6 +1112,9 @@ export const WeddingLedScreenPage: React.FC = () => {
 
   // Bộ màu nền sang trọng (Themes)
   const getThemeBackground = () => {
+    if (config.motionPattern === 'ngaychungdoi') {
+      return 'bg-[#03050e]';
+    }
     if (isSilkPattern(config.motionPattern)) {
       switch (config.theme) {
         case 'ruby':
@@ -1086,6 +1155,8 @@ export const WeddingLedScreenPage: React.FC = () => {
       case 'dancing':
       case 'script':
         return 'tracking-normal';
+      case 'pinyon':
+        return 'tracking-normal';
       case 'cinzel':
         return 'font-serif tracking-widest uppercase';
       case 'bevietnam':
@@ -1106,6 +1177,8 @@ export const WeddingLedScreenPage: React.FC = () => {
       case 'dancing':
       case 'script':
         return { fontFamily: "'Dancing Script', cursive", fontStyle: 'normal', fontWeight: 700, letterSpacing: '0em' };
+      case 'pinyon':
+        return { fontFamily: "'Pinyon Script', 'Dancing Script', cursive", fontStyle: 'normal', fontWeight: 400, letterSpacing: '0.01em' };
       case 'cinzel':
         return { fontFamily: "'Playfair Display SC', 'Playfair Display', 'Times New Roman', serif", fontStyle: 'normal', letterSpacing: '0.06em' };
       case 'bevietnam':
@@ -1244,6 +1317,21 @@ export const WeddingLedScreenPage: React.FC = () => {
           monogramHeart: 'text-indigo-300',
           badgeBg: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/40',
         };
+      case 'iceblue':
+        return {
+          nameGradient: 'text-[#e8ebff]',
+          dropShadow: 'drop-shadow-[0_0_16px_rgba(220,229,255,0.28)] drop-shadow-[0_2px_18px_rgba(2,3,14,0.95)]',
+          titleGradient: 'text-[#e8ebff]',
+          accentText: 'text-[#dce5ff]',
+          subText: 'text-[#e8ebff]/90',
+          borderColor: 'border-[#dce5ff]/40',
+          borderGrad: 'from-transparent to-[#dce5ff]/70',
+          borderGradL: 'from-transparent to-[#dce5ff]/70',
+          monogramBg: 'bg-[#263b70]/30 border-[#dce5ff]/70 shadow-[0_0_28px_rgba(220,229,255,0.28)]',
+          monogramGrad: 'text-[#e8ebff]',
+          monogramHeart: 'text-[#a5b4fc]',
+          badgeBg: 'bg-[#263b70]/40 text-[#e8ebff] border-[#dce5ff]/35',
+        };
       case 'ruby':
         return {
           nameGradient: 'bg-gradient-to-r from-yellow-200 via-rose-300 to-red-400 bg-clip-text text-transparent',
@@ -1375,6 +1463,123 @@ export const WeddingLedScreenPage: React.FC = () => {
         {/* CÁCH HIỂN THỊ: TĨNH (CỐ ĐỊNH TRỌN VẸN TRÊN SÂN KHẤU - BỐ CỤC NGANG RỘNG) */}
         {/* ============================================================== */}
         {vc.displayMode === 'static' ? (
+          vc.motionPattern === 'ngaychungdoi' ? (
+            /* MẪU THAM CHIẾU NGAYCHUNGDOI.COM: BỐ CỤC ĐÊM SAO RƠI CỔ ĐIỂN 16:9 */
+            <div className="w-full max-w-6xl flex flex-col items-center justify-center text-center animate-in fade-in duration-700 px-4">
+              {/* 1. Tiêu đề buổi lễ + 2 đường chỉ mờ 2 bên (Gelasio uppercase) */}
+              <div className="flex items-center justify-center gap-3 sm:gap-5 mb-3 sm:mb-5">
+                <div
+                  className="w-10 sm:w-16 md:w-20 h-px"
+                  style={{ background: 'linear-gradient(90deg, transparent, #dce5ff88, transparent)' }}
+                />
+                <p
+                  className={`uppercase tracking-[0.38em] sm:tracking-[0.5em] font-normal ${textColorCfg.titleGradient} ${textColorCfg.dropShadow}`}
+                  style={{
+                    fontFamily: "'Gelasio', 'Playfair Display', serif",
+                    fontSize: `calc(clamp(0.8rem, 1.35vw, 1.6rem) * ${textScaleFactor})`,
+                    ...(vc.textColorTheme === 'custom' ? { color: customColorVal } : {}),
+                  }}
+                >
+                  {vc.ceremonyTitle || 'LỄ THÀNH HÔN'}
+                </p>
+                <div
+                  className="w-10 sm:w-16 md:w-20 h-px"
+                  style={{ background: 'linear-gradient(90deg, transparent, #dce5ff88, transparent)' }}
+                />
+              </div>
+
+              {/* 2. Tên Cô Dâu & Chú Rể xếp 3 tầng thư pháp (Pinyon Script / font đang chọn + & Gelasio italic) */}
+              <div className="flex flex-col items-center justify-center leading-[1.08] my-1 sm:my-2">
+                <h1
+                  className={`font-normal transition-all duration-300 ${textColorCfg.nameGradient} ${textColorCfg.dropShadow} ${getFontFamily()}`}
+                  style={{
+                    ...getFontFamilyStyle(),
+                    ...(vc.textColorTheme === 'custom' ? customStyle : {}),
+                    fontSize: `calc(clamp(3.2rem, 6.8vw, 8.6rem) * ${textScaleFactor})`,
+                  }}
+                >
+                  {formatName(vc.groomName)}
+                </h1>
+                <span
+                  className={`italic my-0.5 sm:my-1 ${textColorCfg.accentText} ${textColorCfg.dropShadow}`}
+                  style={{
+                    fontFamily: "'Gelasio', 'Cormorant Garamond', serif",
+                    fontSize: `calc(clamp(1.4rem, 3vw, 3.8rem) * ${textScaleFactor})`,
+                    opacity: 0.82,
+                    ...(vc.textColorTheme === 'custom' ? { color: customColorVal } : {}),
+                  }}
+                >
+                  &amp;
+                </span>
+                <h1
+                  className={`font-normal transition-all duration-300 ${textColorCfg.nameGradient} ${textColorCfg.dropShadow} ${getFontFamily()}`}
+                  style={{
+                    ...getFontFamilyStyle(),
+                    ...(vc.textColorTheme === 'custom' ? customStyle : {}),
+                    fontSize: `calc(clamp(3.2rem, 6.8vw, 8.6rem) * ${textScaleFactor})`,
+                  }}
+                >
+                  {formatName(vc.brideName)}
+                </h1>
+              </div>
+
+              {/* 3. Ngày cưới định dạng chấm giãn cách (20 . 12 . 2026) */}
+              <p
+                className={`mt-4 sm:mt-6 tracking-[0.3em] sm:tracking-[0.38em] font-normal ${textColorCfg.subText} ${textColorCfg.dropShadow}`}
+                style={{
+                  fontFamily: "'Gelasio', 'Playfair Display', serif",
+                  fontSize: `calc(clamp(0.95rem, 1.55vw, 1.85rem) * ${textScaleFactor})`,
+                }}
+              >
+                {(() => {
+                  const d = new Date(vc.weddingDate);
+                  if (Number.isNaN(d.getTime())) return vc.weddingDate;
+                  const dd = String(d.getDate()).padStart(2, '0');
+                  const mm = String(d.getMonth() + 1).padStart(2, '0');
+                  const yyyy = d.getFullYear();
+                  return `${dd} . ${mm} . ${yyyy}`;
+                })()}
+              </p>
+
+              {/* 4. Câu trích dẫn lãng mạn (Gelasio italic dịu nhẹ) */}
+              {vc.showQuote && vc.loveQuote && (
+                <p
+                  className={`mt-2 sm:mt-3 italic leading-relaxed ${textColorCfg.subText}`}
+                  style={{
+                    fontFamily: "'Gelasio', 'Cormorant Garamond', serif",
+                    fontSize: `calc(clamp(0.85rem, 1.35vw, 1.65rem) * ${textScaleFactor})`,
+                    opacity: 0.7,
+                  }}
+                >
+                  {vc.loveQuote}
+                </p>
+              )}
+
+              {/* 5. Tùy chọn hiển thị thêm Gia đình & Địa điểm nếu người dùng bật */}
+              {(vc.showParents || vc.showVenue) && (
+                <div className="mt-4 sm:mt-6 space-y-1.5 opacity-85">
+                  {vc.showParents && (
+                    <p
+                      className={`text-xs sm:text-sm ${textColorCfg.subText}`}
+                      style={{ fontFamily: "'Gelasio', serif" }}
+                    >
+                      Nhà trai: {vc.groomParents} • Nhà gái: {vc.brideParents}
+                    </p>
+                  )}
+                  {vc.showVenue && (
+                    <p
+                      className={`text-xs sm:text-sm ${textColorCfg.accentText}`}
+                      style={{ fontFamily: "'Gelasio', serif" }}
+                    >
+                      {vc.hallName ? `${vc.hallName} — ` : ''}
+                      {vc.venue}
+                      {vc.showTime && vc.weddingTime ? ` (${vc.weddingTime})` : ''}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
           <div className="w-full max-w-7xl xl:max-w-[95vw] flex flex-col items-center justify-center space-y-3 sm:space-y-5 animate-in fade-in duration-700">
             {/* Monogram Lồng Chữ Vàng Kim */}
             {vc.showMonogram && (
@@ -1528,6 +1733,7 @@ export const WeddingLedScreenPage: React.FC = () => {
               </div>
             )}
           </div>
+          )
         ) : (
           /* ============================================================== */
           /* CÁCH HIỂN THỊ: CHUYỂN CẢNH (SLIDESHOW CÁC PHÂN CẢNH SÂN KHẤU) */
@@ -2026,6 +2232,21 @@ export const WeddingLedScreenPage: React.FC = () => {
 
         <div className="w-px h-5 bg-white/20" />
 
+        {/* Nút Tạm dừng / Phát hiệu ứng nền */}
+        <button
+          onClick={() => setIsCanvasPaused(prev => !prev)}
+          className={`p-2.5 rounded-full transition cursor-pointer ${
+            isCanvasPaused ? 'bg-amber-400 text-slate-900 shadow-md' : 'hover:bg-white/10 text-white'
+          }`}
+          title={isCanvasPaused ? 'Phát hiệu ứng sao rơi' : 'Tạm dừng hiệu ứng sao rơi'}
+        >
+          {isCanvasPaused ? (
+            <Play className="w-4 h-4 sm:w-5 sm:h-5" />
+          ) : (
+            <Pause className="w-4 h-4 sm:w-5 sm:h-5 text-amber-200" />
+          )}
+        </button>
+
         {/* Nút Toàn màn hình F11 */}
         <button
           onClick={toggleFullscreen}
@@ -2105,6 +2326,50 @@ export const WeddingLedScreenPage: React.FC = () => {
                 className="p-2 rounded-full hover:bg-white/10 text-slate-400 hover:text-white transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* ============================================================== */}
+            {/* MẪU NHANH THAM CHIẾU (1-CLICK PRESET: ĐÊM SAO RƠI CỔ ĐIỂN) */}
+            {/* ============================================================== */}
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#03050e] via-[#172554] to-[#0f172a] border border-indigo-400/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-indigo-300 shrink-0" />
+                  <span className="text-xs font-extrabold text-[#e8ebff]">
+                    Mẫu Sân Khấu Đêm Sao Rơi Cổ Điển (Tham Chiếu NgayChungDoi)
+                  </span>
+                </div>
+                <p className="text-[11px] text-indigo-200/80">
+                  Nền đêm xanh sapphire, vòm bụi sao lấp lánh, sao rơi nhẹ, chữ thư pháp Pinyon Script &amp; bố cục 3 tầng 16:9
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfig(prev => ({
+                    ...prev,
+                    displayMode: 'static',
+                    motionPattern: 'ngaychungdoi',
+                    theme: 'galaxy',
+                    textColorTheme: 'iceblue',
+                    fontFamily: 'pinyon',
+                    aspectRatio: '16:9',
+                    nameTextCase: 'titlecase',
+                    showParents: false,
+                    showVenue: false,
+                    showQuote: true,
+                    showMonogram: false,
+                    textScale: 110,
+                  }));
+                  toast.success(
+                    'Đã áp dụng Mẫu Đêm Sao Rơi Cổ Điển!',
+                    'Giao diện sân khấu đã chuyển sang phong cách đêm sao băng xanh sapphire.'
+                  );
+                }}
+                className="px-3.5 py-2 rounded-xl bg-indigo-400 hover:bg-indigo-300 text-slate-950 font-extrabold text-xs shrink-0 transition shadow-md cursor-pointer"
+              >
+                ✦ Áp Dụng Mẫu Này
               </button>
             </div>
 
@@ -2283,6 +2548,7 @@ export const WeddingLedScreenPage: React.FC = () => {
                   {config.textColorTheme === 'rosegold' && '✦ Vàng Hồng Lãng Mạn (Rose Gold)'}
                   {config.textColorTheme === 'white' && '✦ Trắng Ngọc Trai Thuần Khiết'}
                   {config.textColorTheme === 'silver' && '✦ Ánh Trăng Bạc Tinh Khôi'}
+                  {config.textColorTheme === 'iceblue' && '✦ Trắng Ánh Băng (Đêm Sao Rơi)'}
                   {config.textColorTheme === 'ruby' && '✦ Đỏ Ruby Ánh Kim'}
                   {config.textColorTheme === 'custom' && `✦ Mã màu tùy chọn (${config.customTextColor || '#ffd700'})`}
                 </span>
@@ -2313,6 +2579,12 @@ export const WeddingLedScreenPage: React.FC = () => {
                     name: 'Ánh Trăng Bạc',
                     desc: 'Thanh lịch tinh khôi hoàng gia',
                     preview: 'bg-gradient-to-r from-slate-200 via-blue-100 to-indigo-300',
+                  },
+                  {
+                    id: 'iceblue',
+                    name: 'Trắng Ánh Băng (Ice Blue)',
+                    desc: 'Dịu mắt trên nền đêm sapphire (#e8ebff)',
+                    preview: 'bg-gradient-to-r from-[#e8ebff] via-[#dce5ff] to-[#93c5fd]',
                   },
                   {
                     id: 'ruby',
@@ -2574,6 +2846,33 @@ export const WeddingLedScreenPage: React.FC = () => {
                     </p>
                     <p className="text-[10px] text-slate-400 mt-0.5">
                       Tông màu may mắn truyền thống kết hợp ánh vàng kim quý phái
+                    </p>
+                  </div>
+                </div>
+                {/* Mẫu 8: Đêm Sao Rơi Cổ Điển (Tham chiếu NgayChungDoi) */}
+                <div
+                  onClick={() => setConfig(prev => ({ ...prev, motionPattern: 'ngaychungdoi' }))}
+                  className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-start gap-3 ${
+                    config.motionPattern === 'ngaychungdoi'
+                      ? 'border-amber-400 bg-amber-400/20 text-white ring-2 ring-amber-400/30'
+                      : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  <div className="p-2 rounded-xl bg-indigo-400/20 text-indigo-300 shrink-0 mt-0.5">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-bold text-xs text-white">Đêm Sao Rơi Cổ Điển</h4>
+                      {config.motionPattern === 'ngaychungdoi' && (
+                        <span className="text-[10px] bg-amber-400 text-slate-950 font-bold px-1.5 py-0.2 rounded-md">Đang chọn</span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-indigo-200/90 font-bold mt-0.5">
+                      Xanh Sapphire · Vòm bụi sao &amp; sao rơi nhẹ
+                    </p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      Mẫu tham chiếu màn ánh sáng sân khấu và chữ thư pháp 3 tầng
                     </p>
                   </div>
                 </div>
@@ -2879,6 +3178,7 @@ export const WeddingLedScreenPage: React.FC = () => {
                   {config.fontFamily === 'playfair' && '✦ Playfair Display (Hoàng Gia)'}
                   {config.fontFamily === 'cormorant' && '✦ Cormorant Garamond (Quý Tộc)'}
                   {config.fontFamily === 'dancing' && '✦ Dancing Script (Thư Pháp)'}
+                  {config.fontFamily === 'pinyon' && '✦ Pinyon Script (Thư Pháp Cổ Điển)'}
                   {config.fontFamily === 'cinzel' && '✦ Playfair SC (La Mã Uy Nghi)'}
                   {config.fontFamily === 'bevietnam' && '✦ Be Vietnam Pro (Hiện Đại)'}
                   {config.fontFamily === 'serif' && '✦ Serif Classic'}
@@ -2891,6 +3191,7 @@ export const WeddingLedScreenPage: React.FC = () => {
                   { id: 'playfair', name: 'Playfair Display', desc: 'Hoàng Gia Cổ Điển', sample: 'Quốc Bảo & Mai Linh', font: "'Playfair Display', serif" },
                   { id: 'cormorant', name: 'Cormorant Garamond', desc: 'Quý Tộc Thanh Lịch', sample: 'Quốc Bảo & Mai Linh', font: "'Cormorant Garamond', serif" },
                   { id: 'dancing', name: 'Dancing Script', desc: 'Thư Pháp Bay Bổng', sample: 'Quốc Bảo & Mai Linh', font: "'Dancing Script', cursive" },
+                  { id: 'pinyon', name: 'Pinyon Script', desc: 'Thư Pháp Cổ Điển Châu Âu', sample: 'Minh Anh & Hoàng Nam', font: "'Pinyon Script', 'Dancing Script', cursive" },
                   { id: 'cinzel', name: 'Playfair SC Roman', desc: 'La Mã Trang Trọng', sample: 'QUỐC BẢO & MAI LINH', font: "'Playfair Display SC', 'Playfair Display', serif" },
                   { id: 'bevietnam', name: 'Be Vietnam Pro', desc: 'Hiện Đại Sắc Nét', sample: 'Quốc Bảo & Mai Linh', font: "'Be Vietnam Pro', sans-serif" },
                   { id: 'serif', name: 'Serif Classic', desc: 'Mực Thước Truyền Thống', sample: 'Quốc Bảo & Mai Linh', font: "Georgia, serif" },

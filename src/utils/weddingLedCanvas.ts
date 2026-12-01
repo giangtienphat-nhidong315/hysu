@@ -896,3 +896,147 @@ export const drawSilkBackdrop = (
     ctx.restore();
   });
 };
+
+// ============================================================================
+// 5. MẪU SÂN KHẤU ĐÊM SAO RƠI CỔ ĐIỂN (THAM CHIẾU NGAYCHUNGDOI.COM)
+// ============================================================================
+
+/**
+ * Dựng lớp vòm bụi sao lấp lánh trên & dưới (Upper & Lower Curved Stardust Canopy/Floor)
+ * theo phong cách sân khấu đêm sao băng cổ điển (#03050e / #263b70 / #e8ebff).
+ */
+export const createNgayChungDoiCanopy = (
+  width: number,
+  height: number,
+  density: number = 1
+): HTMLCanvasElement => {
+  const off = document.createElement('canvas');
+  off.width = Math.max(1, Math.floor(width));
+  off.height = Math.max(1, Math.floor(height));
+  const octx = off.getContext('2d');
+  if (!octx) return off;
+
+  const colors = ['#ffffff', '#e8ebff', '#dce5ff', '#c7d2fe', '#a5b4fc'];
+  const totalDust = Math.floor(2600 * density);
+
+  for (let i = 0; i < totalDust; i++) {
+    const isTop = i < totalDust * 0.48;
+    const x = Math.random() * width;
+    const nx = (x / Math.max(1, width)) * 2 - 1; // -1 .. 1
+
+    let centerY: number;
+    let spread: number;
+    if (isTop) {
+      // Vòm bụi sao phía trên uốn cong nhẹ ôm lấy phần chữ trung tâm
+      centerY = height * (0.07 + 0.08 * (1 - nx * nx * 0.7));
+      spread = height * (0.045 + 0.025 * (1 - Math.abs(nx)));
+    } else {
+      // Thảm bụi sao phía dưới cong nhẹ tạo chiều sâu sân khấu
+      centerY = height * (0.91 - 0.07 * (1 - nx * nx * 0.65));
+      spread = height * (0.055 + 0.03 * (1 - Math.abs(nx)));
+    }
+
+    const y = centerY + gaussian() * spread;
+    if (y < 0 || y > height) continue;
+
+    // Giảm mật độ ở vùng chữ trung tâm (y: 26%..74%)
+    const distFromCenter = Math.abs(y - height * 0.5) / (height * 0.5);
+    if (distFromCenter < 0.48 && Math.random() < 0.85) continue;
+
+    const r = Math.random() < 0.86 ? Math.random() * 0.95 + 0.25 : Math.random() * 1.55 + 0.6;
+    const alpha = (0.14 + Math.random() * 0.68) * Math.min(1, distFromCenter * 1.35);
+    const col = colors[Math.floor(Math.random() * colors.length)];
+
+    octx.globalAlpha = Math.max(0.03, Math.min(0.95, alpha));
+    octx.fillStyle = col;
+    octx.beginPath();
+    octx.arc(x, y, r, 0, Math.PI * 2);
+    octx.fill();
+  }
+
+  return off;
+};
+
+/**
+ * Vẽ nền đêm xanh sapphire (#03050e -> #263b70), màn ánh sáng sân khấu dọc (Vertical Light Curtains)
+ * và quầng sáng chân sân khấu dịu mắt.
+ */
+export const drawNgayChungDoiStage = (
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  time: number,
+  brightnessFactor: number = 0.85
+) => {
+  ctx.save();
+
+  // 1. Nền đêm sâu #03050e
+  ctx.fillStyle = '#03050e';
+  ctx.fillRect(0, 0, width, height);
+
+  // 2. Quầng sáng xanh sapphire hoàng gia (#263b70) lan tỏa từ cạnh dưới trung tâm
+  const bottomGlow = ctx.createRadialGradient(
+    width * 0.5,
+    height * 1.05,
+    width * 0.04,
+    width * 0.5,
+    height * 0.95,
+    Math.max(width, height) * 0.68
+  );
+  bottomGlow.addColorStop(0, `rgba(38, 59, 112, ${0.9 * brightnessFactor})`);
+  bottomGlow.addColorStop(0.45, `rgba(26, 42, 86, ${0.42 * brightnessFactor})`);
+  bottomGlow.addColorStop(0.78, `rgba(10, 16, 38, ${0.14 * brightnessFactor})`);
+  bottomGlow.addColorStop(1, 'rgba(3, 5, 14, 0)');
+  ctx.fillStyle = bottomGlow;
+  ctx.fillRect(0, 0, width, height);
+
+  // 3. Màn ánh sáng sân khấu dọc mờ ảo (Vertical Light Curtains / Stage Drapes)
+  const curtainCount = 7;
+  for (let i = 0; i < curtainCount; i++) {
+    const ratio = (i + 0.5) / curtainCount;
+    const xCenter = width * (0.16 + ratio * 0.68) + Math.sin(time * 0.00045 + i * 1.3) * (width * 0.012);
+    const beamWidth = width * (0.05 + (i % 3) * 0.018);
+    const edgeFade = 1 - Math.abs(ratio - 0.5) * 1.45;
+    if (edgeFade <= 0) continue;
+
+    const pulse = 0.72 + 0.28 * Math.sin(time * 0.0008 + i * 0.95);
+    const alpha = 0.055 * edgeFade * pulse * brightnessFactor;
+
+    const vGrad = ctx.createLinearGradient(0, height * 0.08, 0, height * 0.92);
+    vGrad.addColorStop(0, 'rgba(220, 229, 255, 0)');
+    vGrad.addColorStop(0.32, `rgba(165, 180, 252, ${alpha * 0.65})`);
+    vGrad.addColorStop(0.68, `rgba(220, 229, 255, ${alpha})`);
+    vGrad.addColorStop(1, 'rgba(38, 59, 112, 0)');
+
+    const hGrad = ctx.createLinearGradient(xCenter - beamWidth, 0, xCenter + beamWidth, 0);
+    hGrad.addColorStop(0, 'rgba(220, 229, 255, 0)');
+    hGrad.addColorStop(0.5, `rgba(220, 229, 255, ${alpha})`);
+    hGrad.addColorStop(1, 'rgba(220, 229, 255, 0)');
+
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = vGrad;
+    ctx.fillRect(xCenter - beamWidth, height * 0.08, beamWidth * 2, height * 0.84);
+    ctx.fillStyle = hGrad;
+    ctx.globalAlpha = 0.35;
+    ctx.fillRect(xCenter - beamWidth, height * 0.14, beamWidth * 2, height * 0.72);
+    ctx.globalAlpha = 1;
+  }
+
+  // 4. Quầng sáng dịu ngay dưới cụm ngày cưới & câu trích dẫn
+  ctx.globalCompositeOperation = 'screen';
+  const anchorGlow = ctx.createRadialGradient(
+    width * 0.5,
+    height * 0.74,
+    0,
+    width * 0.5,
+    height * 0.74,
+    width * 0.28
+  );
+  anchorGlow.addColorStop(0, `rgba(220, 229, 255, ${0.14 * brightnessFactor})`);
+  anchorGlow.addColorStop(0.5, `rgba(99, 132, 224, ${0.06 * brightnessFactor})`);
+  anchorGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = anchorGlow;
+  ctx.fillRect(width * 0.18, height * 0.48, width * 0.64, height * 0.45);
+
+  ctx.restore();
+};
